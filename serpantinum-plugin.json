@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "ddewar.nvidia-gpu",
+  "name": "@name",
+  "version": "1.0.0",
+  "description": "@description",
+  "authors": ["ddewar"],
+  "license": "MIT",
+  "homepage": "https://github.com/ddewar/serpantinum-nvidia-gpu",
+  "tags": ["nvidia", "gpu", "monitor", "power limit"],
+  "api": 1,
+  "serpantinum": ">=2.8.0",
+  "icon": "󰢮",
+  "i18n": "i18n",
+  "permissions": ["exec"],
+  "main": "Main.qml",
+  "contributes": {
+    "barModules": [
+      { "id": "gpu", "name": "@name", "icon": "󰢮", "face": "BarGpu.qml" }
+    ],
+    "settings": [
+      {
+        "key": "ring",
+        "type": "select",
+        "label": "@set_ring",
+        "default": "load",
+        "options": [
+          { "value": "load", "label": "@ring_load" },
+          { "value": "temp", "label": "@ring_temp" },
+          { "value": "vram", "label": "@ring_vram" },
+          { "value": "power", "label": "@ring_power" }
+        ]
+      },
+      { "key": "interval", "type": "number", "label": "@set_interval", "default": 3, "min": 1, "max": 30 },
+      { "key": "gpu", "type": "number", "label": "@set_gpu", "default": 0, "min": 0, "max": 7 },
+      { "key": "clickToggle", "type": "switch", "label": "@set_toggle", "default": false },
+      { "key": "quietWatts", "type": "number", "label": "@set_quiet", "default": 0, "min": 0, "max": 1000, "showIf": { "clickToggle": true } },
+      { "key": "fullWatts", "type": "number", "label": "@set_full", "default": 0, "min": 0, "max": 1000, "showIf": { "clickToggle": true } }
+    ]
+  }
+}
