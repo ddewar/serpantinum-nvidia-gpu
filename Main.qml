@@ -104,6 +104,8 @@ PluginMain {
         power = "";
         lastQuery = 0;
         if (!allowed) {
+            // Old readings would look current.
+            load = temp = watts = draw = memUsed = -1;
             problem = "no_permission";
             return;
         }
