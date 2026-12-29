@@ -9,6 +9,10 @@ A bar gauge for NVIDIA cards, drawn like the shell's system monitor.
 - Optional: click to switch between a Quiet and a Full power limit. The icon
   turns into a leaf while Quiet.
 
+On a laptop whose card can power down, the gauge reads it only every 30 seconds
+while it is awake, and not at all while it sleeps. This has been tested with a
+simulated card, not yet on a real laptop.
+
 ## Install
 
 ```sh

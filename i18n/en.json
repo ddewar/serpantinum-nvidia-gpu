@@ -14,6 +14,7 @@
   "no_permission": "Allow this plugin to run programs to read the GPU",
   "missing": "nvidia-smi not found. Install the NVIDIA driver.",
   "no_reading": "No reading from nvidia-smi. Check the driver and GPU number.",
+  "asleep": "GPU asleep to save power",
   "tip_load": "GPU {load}, {temp}",
   "tip_vram": "VRAM {used} of {total}",
   "tip_power": "Power {draw} of {cap} cap",

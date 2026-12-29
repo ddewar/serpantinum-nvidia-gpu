@@ -32,6 +32,58 @@ PluginMain {
     readonly property real quietWatts: clamp(setting("quietWatts") || Math.round(defaultWatts * 0.8))
     readonly property bool quiet: watts > 0 && quietWatts < fullWatts && watts <= quietWatts + 2
 
+    // A laptop's card can power down when idle, and asking nvidia-smi wakes it
+    // and keeps it up. Its sysfs files can be read without waking it.
+    //   "fixed": never sleeps   "display": a monitor keeps it up
+    //   "idle":  awake but able to sleep   "asleep": leave it alone
+    property string power: ""
+    property double lastQuery: 0
+    readonly property bool live: power === "fixed" || power === "display"
+    readonly property string powerScript: '
+        n=0
+        for d in "$2"/bus/pci/devices/*; do
+            [ "$(cat "$d/vendor")" = 0x10de ] || continue
+            case "$(cat "$d/class")" in 0x03*) ;; *) continue ;; esac
+            if [ "$n" = "$1" ]; then
+                [ "$(cat "$d/power/control")" = auto ] || { echo fixed; exit; }
+                [ "$(cat "$d/power/runtime_status")" = suspended ] && { echo asleep; exit; }
+                grep -qx connected "$d"/drm/card*/card*-*/status 2>/dev/null && { echo display; exit; }
+                echo idle; exit
+            fi
+            n=$((n + 1))
+        done
+        echo fixed'
+    readonly property string query: "--query-gpu=utilization.gpu,temperature.gpu,power.limit,power.draw,memory.used,memory.total,power.default_limit,power.min_limit,power.max_limit"
+
+    function checkPower() {
+        if (!allowed) return;
+        root.plugin.exec(["sh", "-c", powerScript, "sh", String(gpu), "/sys"], (code, out) => {
+            const state = code === 0 ? out.trim() : "fixed";
+            const changed = state !== root.power;
+            root.power = state;
+            if (state === "asleep") {
+                root.load = root.temp = root.draw = root.memUsed = -1;
+                root.problem = "asleep";
+                stream.running = false;
+            } else if (state === "idle") {
+                stream.running = false;
+                // Far enough apart for the card to doze off in between.
+                if (Date.now() - root.lastQuery >= 30000) root.once();
+            } else if (changed) {
+                root.check();
+                stream.running = true;
+            }
+        });
+    }
+
+    function once() {
+        lastQuery = Date.now();
+        root.plugin.exec(["nvidia-smi", "-i", String(gpu), query, "--format=csv,noheader,nounits"], (code, out) => {
+            if (code === 0) root.read(out.trim());
+            else root.problem = code === -1 ? "missing" : "no_reading";
+        });
+    }
+
     function setting(key) {
         return plugin ? Number(plugin.setting(key, 0)) : 0;
     }
@@ -49,16 +101,17 @@ PluginMain {
 
     function restart() {
         stream.running = false;
-        check();
-        Qt.callLater(() => { stream.running = root.allowed; });
-    }
-
-    // A missing program never starts the stream, so ask once to name the cause.
-    function check() {
+        power = "";
+        lastQuery = 0;
         if (!allowed) {
             problem = "no_permission";
             return;
         }
+        checkPower();
+    }
+
+    // A missing program never starts the stream, so ask once to name the cause.
+    function check() {
         root.plugin.exec(["nvidia-smi", "-i", String(gpu), "-L"], code => {
             root.problem = code === 0 ? "" : (code === -1 ? "missing" : "no_reading");
         });
@@ -87,21 +140,31 @@ PluginMain {
     Process {
         id: stream
         command: ["nvidia-smi", "-i", String(root.gpu), "-l", String(root.interval),
-            "--query-gpu=utilization.gpu,temperature.gpu,power.limit,power.draw,memory.used,memory.total,power.default_limit,power.min_limit,power.max_limit",
+            root.query,
             "--format=csv,noheader,nounits"]
         stdout: SplitParser {
             onRead: line => root.read(line)
         }
         onExited: {
+            // Stopped on purpose when the card may sleep; keep the last reading.
+            if (!root.live) return;
             root.load = root.temp = root.watts = root.draw = -1;
             retry.start();
         }
+    }
+
+    // Only a card that can sleep needs watching.
+    Timer {
+        interval: 10000
+        repeat: true
+        running: root.allowed && root.power !== "" && root.power !== "fixed"
+        onTriggered: root.checkPower()
     }
 
     // nvidia-smi can die across suspend or a driver update.
     Timer {
         id: retry
         interval: 10000
-        onTriggered: if (!stream.running) stream.running = root.allowed
+        onTriggered: if (!stream.running && root.live) stream.running = root.allowed
     }
 }
